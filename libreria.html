@@ -199,6 +199,7 @@
 <script>
 const ROWS = 8, COLS = 5;
 const STORAGE_KEY = 'myLibrary_v1';
+const GOOGLE_API_KEY = 'AIzaSyBoWOlzLUmBNUkwhfEihsn6ZVOKLh8UvZw';
 
 let library = loadLibrary();
 let currentShelf = null;
@@ -277,6 +278,43 @@ function deleteBook(idx) {
   saveLibrary(); renderBooks(); renderGrid();
 }
 
+// --- Ricerca duplicati ---
+function findBookByISBN(isbn) {
+  const clean = String(isbn || '').replace(/[^0-9Xx]/g, '').toLowerCase();
+  if (!clean) return null;
+  for (const key of Object.keys(library)) {
+    const m = key.match(/^R(\d+)C(\d+)$/);
+    const r = m ? m[1] : '';
+    const c = m ? m[2] : '';
+    for (let i = 0; i < library[key].length; i++) {
+      const b = library[key][i];
+      const bIsbn = String(b.isbn || '').replace(/[^0-9Xx]/g, '').toLowerCase();
+      if (bIsbn && bIsbn === clean) {
+        return { r, c, index: i, book: b };
+      }
+    }
+  }
+  return null;
+}
+
+function findBookByTitle(title) {
+  const clean = String(title || '').trim().toLowerCase();
+  if (!clean) return null;
+  for (const key of Object.keys(library)) {
+    const m = key.match(/^R(\d+)C(\d+)$/);
+    const r = m ? m[1] : '';
+    const c = m ? m[2] : '';
+    for (let i = 0; i < library[key].length; i++) {
+      const b = library[key][i];
+      if (String(b.title || '').trim().toLowerCase() === clean) {
+        return { r, c, index: i, book: b };
+      }
+    }
+  }
+  return null;
+}
+
+// --- Scanner ---
 function openScanner() {
   document.getElementById('scannerModal').classList.add('open');
   scanner = new Html5Qrcode("reader");
@@ -301,9 +339,23 @@ function onScanSuccess(isbn) {
 async function fetchBookByISBN(isbn) {
   const clean = isbn.replace(/[^0-9Xx]/g, '');
 
+  // Controllo immediato duplicato ISBN
+  const existing = findBookByISBN(clean);
+  if (existing) {
+    const goTo = confirm(
+      `📚 Libro già in libreria!\n\n"${existing.book.title}"\nPosizione: R${existing.r}·C${existing.c}\n\n` +
+      `OK = apri quel ripiano\nAnnulla = aggiungi comunque come nuova copia`
+    );
+    if (goTo) {
+      openShelf(parseInt(existing.r), parseInt(existing.c));
+      return;
+    }
+  }
+
+  // 1. Google Books (con chiave API)
   try {
     const res = await fetch(
-      `https://www.googleapis.com/books/v1/volumes?q=isbn:${clean}&key=AIzaSyBoWOlzLUmBNUkwhfEihsn6ZVOKLh8UvZw`
+      `https://www.googleapis.com/books/v1/volumes?q=isbn:${clean}&key=${GOOGLE_API_KEY}`
     );
     const json = await res.json();
 
@@ -324,6 +376,7 @@ async function fetchBookByISBN(isbn) {
     console.warn('Google Books fallito, provo Open Library...');
   }
 
+  // 2. Fallback Open Library
   try {
     const res = await fetch(
       `https://openlibrary.org/api/books?bibkeys=ISBN:${clean}&format=json&jscmd=data`
@@ -382,9 +435,27 @@ function closeBookModal() {
 }
 function saveBook() {
   const title = document.getElementById('b_title').value.trim();
+  const isbnRaw = document.getElementById('b_isbn').value.trim();
   if (!title) { alert('Il titolo è obbligatorio'); return; }
+
+  // Controllo duplicati solo in inserimento nuovo (non in modifica)
+  if (editingBookId === null) {
+    if (isbnRaw) {
+      const dupIsbn = findBookByISBN(isbnRaw);
+      if (dupIsbn) {
+        const msg = `⚠️ ISBN già presente!\n\n"${dupIsbn.book.title}" è già archiviato in R${dupIsbn.r}·C${dupIsbn.c}.\n\nVuoi comunque aggiungerlo?`;
+        if (!confirm(msg)) return;
+      }
+    }
+    const dupTitle = findBookByTitle(title);
+    if (dupTitle) {
+      const msg = `⚠️ Titolo già presente!\n\n"${dupTitle.book.title}" è già archiviato in R${dupTitle.r}·C${dupTitle.c}.\n\nVuoi comunque aggiungerlo?`;
+      if (!confirm(msg)) return;
+    }
+  }
+
   const book = {
-    isbn: document.getElementById('b_isbn').value.trim(),
+    isbn: isbnRaw,
     title,
     author: document.getElementById('b_author').value.trim(),
     publisher: document.getElementById('b_publisher').value.trim(),
