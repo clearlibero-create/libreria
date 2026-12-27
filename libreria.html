@@ -34,6 +34,33 @@
     padding: 8px 10px; border-radius: 8px; font-size: 0.85rem;
     cursor: pointer; margin-left: 4px;
   }
+  .search-bar { margin-bottom: 12px; }
+  .search-bar input {
+    width: 100%; padding: 12px 14px; border: 1px solid var(--border);
+    border-radius: 10px; font-size: 1rem; background: var(--card);
+    margin-bottom: 0;
+  }
+  #searchResults { margin-top: 8px; }
+  .search-result {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 6px;
+    cursor: pointer; display: flex; justify-content: space-between;
+    align-items: center; gap: 10px;
+  }
+  .search-result:active { transform: scale(0.98); }
+  .search-result .info { flex: 1; min-width: 0; }
+  .search-result .title {
+    font-weight: 600; font-size: 0.95rem;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .search-result .meta { font-size: 0.75rem; color: var(--muted); }
+  .search-result .pos-badge {
+    background: var(--primary); color: #fff; padding: 4px 8px;
+    border-radius: 6px; font-size: 0.8rem; font-weight: 700;
+    white-space: nowrap;
+  }
+  .no-results { text-align: center; color: var(--muted); padding: 12px; font-size: 0.85rem; }
+
   .grid {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
@@ -117,6 +144,11 @@
     <input id="importExcelFile" type="file" accept=".xlsx,.xls" class="hidden" onchange="importExcel(event)">
   </div>
 </header>
+
+<div class="search-bar">
+  <input id="searchInput" type="search" placeholder="🔍 Cerca titolo, autore, ISBN..." oninput="doSearch()">
+  <div id="searchResults"></div>
+</div>
 
 <div class="grid" id="grid"></div>
 
@@ -373,6 +405,51 @@ function saveBook() {
   closeBookModal();
   renderBooks();
   renderGrid();
+}
+
+function doSearch() {
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const resultsDiv = document.getElementById('searchResults');
+  if (!q) {
+    resultsDiv.innerHTML = '';
+    document.getElementById('grid').style.display = '';
+    return;
+  }
+  const matches = [];
+  Object.keys(library).forEach(key => {
+    const m = key.match(/^R(\d+)C(\d+)$/);
+    const r = m ? m[1] : '';
+    const c = m ? m[2] : '';
+    library[key].forEach(book => {
+      const haystack = [
+        book.title, book.author, book.isbn, book.publisher, book.notes
+      ].join(' ').toLowerCase();
+      if (haystack.includes(q)) {
+        matches.push({ r, c, book });
+      }
+    });
+  });
+  if (matches.length === 0) {
+    resultsDiv.innerHTML = `<div class="no-results">Nessun libro trovato per "${escapeHtml(q)}"</div>`;
+    document.getElementById('grid').style.display = 'none';
+    return;
+  }
+  document.getElementById('grid').style.display = 'none';
+  resultsDiv.innerHTML = matches.map(x => `
+    <div class="search-result" onclick="openShelfFromSearch(${x.r}, ${x.c})">
+      <div class="info">
+        <div class="title">${escapeHtml(x.book.title || '(senza titolo)')}</div>
+        <div class="meta">${escapeHtml(x.book.author || '')}${x.book.isbn ? ' · ISBN ' + escapeHtml(x.book.isbn) : ''}</div>
+      </div>
+      <div class="pos-badge">R${x.r}·C${x.c}</div>
+    </div>
+  `).join('');
+}
+function openShelfFromSearch(r, c) {
+  document.getElementById('searchInput').value = '';
+  document.getElementById('searchResults').innerHTML = '';
+  document.getElementById('grid').style.display = '';
+  openShelf(parseInt(r), parseInt(c));
 }
 
 function exportData() {
