@@ -303,7 +303,7 @@ async function fetchBookByISBN(isbn) {
 
   try {
     const res = await fetch(
-      `https://www.googleapis.com/books/v1/volumes?q=isbn:${clean}`
+      `https://www.googleapis.com/books/v1/volumes?q=isbn:${clean}&key=AIzaSyBoWOlzLUmBNUkwhfEihsn6ZVOKLh8UvZw`
     );
     const json = await res.json();
 
