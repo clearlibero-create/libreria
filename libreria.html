@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>La Mia Libreria</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<meta name="theme-color" content="#6b4226">
+<script src="https://unpkg.com/html5-qrcode"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f1e8;
+    --card: #ffffff;
+    --primary: #6b4226;
+    --accent: #b07d4b;
+    --text: #2b2b2b;
+    --muted: #7a7a7a;
+    --border: #e0d8c8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, system-ui, sans-serif;
+    background: var(--bg); color: var(--text); padding: 12px;
+  }
+  header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 12px;
+  }
+  h1 { font-size: 1.2rem; margin: 0; color: var(--primary); }
+  .toolbar button {
+    background: var(--primary); color: #fff; border: none;
+    padding: 8px 10px; border-radius: 8px; font-size: 0.85rem;
+    cursor: pointer; margin-left: 4px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+  }
+  .shelf {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 4px; text-align: center;
+    cursor: pointer; min-height: 72px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    transition: transform .1s;
+  }
+  .shelf:active { transform: scale(0.96); }
+  .shelf .pos { font-size: 0.7rem; color: var(--muted); }
+  .shelf .count {
+    font-size: 1.1rem; font-weight: 700; color: var(--primary);
+  }
+  .shelf .label { font-size: 0.65rem; color: var(--muted); }
+  .shelf.empty .count { color: #ccc; }
+
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+    display: none; align-items: center; justify-content: center;
+    padding: 12px; z-index: 100;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--card); border-radius: 12px; width: 100%;
+    max-width: 500px; max-height: 90vh; overflow-y: auto;
+    padding: 16px;
+  }
+  .modal h2 { margin: 0 0 12px; font-size: 1.1rem; color: var(--primary); }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .btn-row button {
+    flex: 1; min-width: 120px; padding: 10px; border: none;
+    border-radius: 8px; font-size: 0.85rem; cursor: pointer;
+  }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-accent { background: var(--accent); color: #fff; }
+  .btn-ghost { background: #eee; color: #333; }
+  .btn-danger { background: #c0392b; color: #fff; }
+
+  input, textarea {
+    width: 100%; padding: 10px; border: 1px solid var(--border);
+    border-radius: 8px; font-size: 0.9rem; margin-bottom: 8px;
+    font-family: inherit;
+  }
+  label { font-size: 0.8rem; color: var(--muted); display: block; margin-bottom: 2px; }
+
+  .book-item {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; margin-bottom: 8px; background: #faf6ee;
+  }
+  .book-item .title { font-weight: 600; font-size: 0.95rem; }
+  .book-item .meta { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+  .book-item .actions { margin-top: 6px; display: flex; gap: 6px; }
+  .book-item .actions button {
+    font-size: 0.7rem; padding: 4px 8px; border: none;
+    border-radius: 6px; cursor: pointer; background: #e8e0d0;
+  }
+  .close-x {
+    float: right; font-size: 1.4rem; cursor: pointer;
+    color: var(--muted); line-height: 1;
+  }
+  #reader { width: 100%; border-radius: 8px; overflow: hidden; margin-bottom: 8px; }
+  .hidden { display: none !important; }
+  .hint { font-size: 0.75rem; color: var(--muted); margin-bottom: 10px; }
+  .cover { width: 40px; height: 56px; object-fit: cover; border-radius: 4px; float: right; margin-left: 8px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📚 La Mia Libreria</h1>
+  <div class="toolbar">
+    <button onclick="exportData()" title="Backup JSON">💾</button>
+    <button onclick="exportExcel()" title="Backup Excel">📊</button>
+    <button onclick="document.getElementById('importFile').click()" title="Importa JSON">📥</button>
+    <button onclick="document.getElementById('importExcelFile').click()" title="Importa Excel">📗</button>
+    <input id="importFile" type="file" accept=".json" class="hidden" onchange="importData(event)">
+    <input id="importExcelFile" type="file" accept=".xlsx,.xls" class="hidden" onchange="importExcel(event)">
+  </div>
+</header>
+
+<div class="grid" id="grid"></div>
+
+<div class="modal-bg" id="shelfModal">
+  <div class="modal">
+    <span class="close-x" onclick="closeShelf()">×</span>
+    <h2 id="shelfTitle">Ripiano</h2>
+    <div class="btn-row">
+      <button class="btn-primary" onclick="openScanner()">📷 Scansiona ISBN</button>
+      <button class="btn-accent" onclick="openManual()">✏️ Inserisci a mano</button>
+    </div>
+    <div id="bookList"></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="scannerModal">
+  <div class="modal">
+    <span class="close-x" onclick="closeScanner()">×</span>
+    <h2>Scansiona ISBN</h2>
+    <div id="reader"></div>
+    <div class="hint">Inquadra il codice a barre del libro. Attendi la lettura.</div>
+  </div>
+</div>
+
+<div class="modal-bg" id="bookModal">
+  <div class="modal">
+    <span class="close-x" onclick="closeBookModal()">×</span>
+    <h2 id="bookModalTitle">Nuovo libro</h2>
+    <label>ISBN</label>
+    <input id="b_isbn" placeholder="es. 9788807881234">
+    <label>Titolo *</label>
+    <input id="b_title" placeholder="Titolo del libro">
+    <label>Autore</label>
+    <input id="b_author" placeholder="Autore">
+    <label>Editore</label>
+    <input id="b_publisher" placeholder="Editore">
+    <label>Anno</label>
+    <input id="b_year" placeholder="es. 2019">
+    <label>Note</label>
+    <textarea id="b_notes" rows="2" placeholder="Note personali"></textarea>
+    <div class="btn-row">
+      <button class="btn-primary" onclick="saveBook()">Salva</button>
+      <button class="btn-ghost" onclick="closeBookModal()">Annulla</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const ROWS = 8, COLS = 5;
+const STORAGE_KEY = 'myLibrary_v1';
+
+let library = loadLibrary();
+let currentShelf = null;
+let scanner = null;
+let editingBookId = null;
+
+function loadLibrary() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+  } catch { return {}; }
+}
+function saveLibrary() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(library));
+}
+function shelfKey(r, c) { return `R${r}C${c}`; }
+function getShelf(r, c) { return library[shelfKey(r, c)] || []; }
+
+function renderGrid() {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  for (let r = 1; r <= ROWS; r++) {
+    for (let c = 1; c <= COLS; c++) {
+      const books = getShelf(r, c);
+      const div = document.createElement('div');
+      div.className = 'shelf' + (books.length === 0 ? ' empty' : '');
+      div.innerHTML = `
+        <div class="pos">R${r} · C${c}</div>
+        <div class="count">${books.length || '·'}</div>
+        <div class="label">${books.length === 0 ? 'vuoto' : 'libri'}</div>
+      `;
+      div.onclick = () => openShelf(r, c);
+      grid.appendChild(div);
+    }
+  }
+}
+
+function openShelf(r, c) {
+  currentShelf = { r, c };
+  document.getElementById('shelfTitle').textContent = `Ripiano R${r} - Colonna C${c}`;
+  renderBooks();
+  document.getElementById('shelfModal').classList.add('open');
+}
+function closeShelf() {
+  document.getElementById('shelfModal').classList.remove('open');
+}
+function renderBooks() {
+  const list = document.getElementById('bookList');
+  const books = getShelf(currentShelf.r, currentShelf.c);
+  if (books.length === 0) {
+    list.innerHTML = '<p class="hint">Nessun libro in questo ripiano. Aggiungine uno!</p>';
+    return;
+  }
+  list.innerHTML = '';
+  books.forEach((b, idx) => {
+    const div = document.createElement('div');
+    div.className = 'book-item';
+    const coverHtml = b.cover ? `<img class="cover" src="${escapeHtml(b.cover)}" alt="">` : '';
+    div.innerHTML = `
+      ${coverHtml}
+      <div class="title">${escapeHtml(b.title || '(senza titolo)')}</div>
+      <div class="meta">${escapeHtml(b.author || '')}${b.year ? ' · ' + b.year : ''}</div>
+      <div class="meta">ISBN: ${escapeHtml(b.isbn || '—')}</div>
+      <div class="actions">
+        <button onclick="openEditBook(${idx})">✏️ Modifica</button>
+        <button onclick="deleteBook(${idx})">🗑️ Elimina</button>
+      </div>
+    `;
+    list.appendChild(div);
+  });
+}
+function deleteBook(idx) {
+  if (!confirm('Eliminare questo libro?')) return;
+  const key = shelfKey(currentShelf.r, currentShelf.c);
+  library[key].splice(idx, 1);
+  if (library[key].length === 0) delete library[key];
+  saveLibrary(); renderBooks(); renderGrid();
+}
+
+function openScanner() {
+  document.getElementById('scannerModal').classList.add('open');
+  scanner = new Html5Qrcode("reader");
+  scanner.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: { width: 250, height: 150 } },
+    onScanSuccess,
+    () => {}
+  ).catch(err => alert('Impossibile avviare la fotocamera: ' + err));
+}
+function closeScanner() {
+  if (scanner) {
+    scanner.stop().then(() => { scanner.clear(); scanner = null; });
+  }
+  document.getElementById('scannerModal').classList.remove('open');
+}
+function onScanSuccess(isbn) {
+  closeScanner();
+  fetchBookByISBN(isbn);
+}
+
+async function fetchBookByISBN(isbn) {
+  const clean = isbn.replace(/[^0-9Xx]/g, '');
+
+  try {
+    const res = await fetch(
+      `https://www.googleapis.com/books/v1/volumes?q=isbn:${clean}`
+    );
+    const json = await res.json();
+
+    if (json.totalItems > 0 && json.items && json.items[0]) {
+      const info = json.items[0].volumeInfo;
+      openBookModal({
+        isbn: clean,
+        title: info.title || '',
+        author: (info.authors || []).join(', '),
+        publisher: info.publisher || '',
+        year: info.publishedDate || '',
+        notes: info.pageCount ? `${info.pageCount} pagine` : '',
+        cover: info.imageLinks?.thumbnail || ''
+      });
+      return;
+    }
+  } catch (e) {
+    console.warn('Google Books fallito, provo Open Library...');
+  }
+
+  try {
+    const res = await fetch(
+      `https://openlibrary.org/api/books?bibkeys=ISBN:${clean}&format=json&jscmd=data`
+    );
+    const json = await res.json();
+    const data = json[`ISBN:${clean}`];
+    if (data) {
+      openBookModal({
+        isbn: clean,
+        title: data.title || '',
+        author: (data.authors || []).map(a => a.name).join(', '),
+        publisher: (data.publishers || []).map(p => p.name).join(', '),
+        year: data.publish_date || '',
+        cover: data.cover?.medium || data.cover?.small || ''
+      });
+      return;
+    }
+  } catch (e) {
+    console.warn('Anche Open Library fallito');
+  }
+
+  alert(`ISBN ${clean} non trovato. Inserisci i dati manualmente.`);
+  openBookModal({ isbn: clean });
+}
+
+function openManual() {
+  openBookModal({});
+}
+function openEditBook(idx) {
+  const book = getShelf(currentShelf.r, currentShelf.c)[idx];
+  editingBookId = idx;
+  document.getElementById('bookModalTitle').textContent = 'Modifica libro';
+  document.getElementById('b_isbn').value = book.isbn || '';
+  document.getElementById('b_title').value = book.title || '';
+  document.getElementById('b_author').value = book.author || '';
+  document.getElementById('b_publisher').value = book.publisher || '';
+  document.getElementById('b_year').value = book.year || '';
+  document.getElementById('b_notes').value = book.notes || '';
+  document.getElementById('bookModal').dataset.cover = book.cover || '';
+  document.getElementById('bookModal').classList.add('open');
+}
+function openBookModal(data) {
+  editingBookId = null;
+  document.getElementById('bookModalTitle').textContent = 'Nuovo libro';
+  document.getElementById('b_isbn').value = data.isbn || '';
+  document.getElementById('b_title').value = data.title || '';
+  document.getElementById('b_author').value = data.author || '';
+  document.getElementById('b_publisher').value = data.publisher || '';
+  document.getElementById('b_year').value = data.year || '';
+  document.getElementById('b_notes').value = data.notes || '';
+  document.getElementById('bookModal').dataset.cover = data.cover || '';
+  document.getElementById('bookModal').classList.add('open');
+}
+function closeBookModal() {
+  document.getElementById('bookModal').classList.remove('open');
+}
+function saveBook() {
+  const title = document.getElementById('b_title').value.trim();
+  if (!title) { alert('Il titolo è obbligatorio'); return; }
+  const book = {
+    isbn: document.getElementById('b_isbn').value.trim(),
+    title,
+    author: document.getElementById('b_author').value.trim(),
+    publisher: document.getElementById('b_publisher').value.trim(),
+    year: document.getElementById('b_year').value.trim(),
+    notes: document.getElementById('b_notes').value.trim(),
+    cover: document.getElementById('bookModal').dataset.cover || '',
+    addedAt: new Date().toISOString(),
+  };
+  const key = shelfKey(currentShelf.r, currentShelf.c);
+  if (!library[key]) library[key] = [];
+  if (editingBookId !== null) {
+    book.addedAt = library[key][editingBookId].addedAt;
+    library[key][editingBookId] = book;
+  } else {
+    library[key].push(book);
+  }
+  saveLibrary();
+  closeBookModal();
+  renderBooks();
+  renderGrid();
+}
+
+function exportData() {
+  const blob = new Blob([JSON.stringify(library, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `libreria_backup_${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+function importData(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (!confirm('Sovrascrivere i dati attuali con il backup?')) return;
+      library = data;
+      saveLibrary();
+      renderGrid();
+      alert('Backup JSON importato correttamente!');
+    } catch { alert('File non valido'); }
+  };
+  reader.readAsText(file);
+  ev.target.value = '';
+}
+
+function exportExcel() {
+  const rows = [];
+  Object.keys(library).forEach(key => {
+    const match = key.match(/^R(\d+)C(\d+)$/);
+    const row = match ? match[1] : '';
+    const col = match ? match[2] : '';
+    library[key].forEach(book => {
+      rows.push({
+        'Ripiano': row,
+        'Colonna': col,
+        'Posizione': `R${row}-C${col}`,
+        'ISBN': book.isbn || '',
+        'Titolo': book.title || '',
+        'Autore': book.author || '',
+        'Editore': book.publisher || '',
+        'Anno': book.year || '',
+        'Note': book.notes || '',
+        'Aggiunto il': book.addedAt ? book.addedAt.slice(0, 10) : ''
+      });
+    });
+  });
+  if (rows.length === 0) {
+    alert('Nessun libro da esportare.');
+    return;
+  }
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = [
+    { wch: 8 }, { wch: 8 }, { wch: 10 }, { wch: 16 }, { wch: 40 },
+    { wch: 25 }, { wch: 20 }, { wch: 8 }, { wch: 30 }, { wch: 12 }
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Libreria');
+  XLSX.writeFile(wb, `libreria_backup_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+function importExcel(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const wb = XLSX.read(data, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws);
+      if (rows.length === 0) {
+        alert('Il file Excel è vuoto.');
+        return;
+      }
+      if (!confirm(`Trovati ${rows.length} libri nel file Excel.\nSovrascrivere i dati attuali?`)) return;
+      const newLibrary = {};
+      rows.forEach(row => {
+        const r = String(row['Ripiano'] || '').trim();
+        const c = String(row['Colonna'] || '').trim();
+        const title = String(row['Titolo'] || '').trim();
+        if (!r || !c || !title) return;
+        const key = `R${r}C${c}`;
+        if (!newLibrary[key]) newLibrary[key] = [];
+        newLibrary[key].push({
+          isbn: String(row['ISBN'] || '').trim(),
+          title,
+          author: String(row['Autore'] || '').trim(),
+          publisher: String(row['Editore'] || '').trim(),
+          year: String(row['Anno'] || '').trim(),
+          notes: String(row['Note'] || '').trim(),
+          addedAt: row['Aggiunto il'] ? new Date(row['Aggiunto il']).toISOString() : new Date().toISOString()
+        });
+      });
+      library = newLibrary;
+      saveLibrary();
+      renderGrid();
+      alert(`✅ Ripristinati ${rows.length} libri correttamente.`);
+    } catch (err) {
+      console.error(err);
+      alert('Errore nella lettura del file Excel: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  ev.target.value = '';
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, m => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[m]));
+}
+
+renderGrid();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./service-worker.js')
+      .then(reg => console.log('SW registrato:', reg.scope))
+      .catch(err => console.warn('SW fallito:', err));
+  });
+}
+</script>
+</body>
+</html>
