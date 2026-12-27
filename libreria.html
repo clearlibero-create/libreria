@@ -7,134 +7,461 @@
 <link rel="manifest" href="./manifest.json">
 <link rel="apple-touch-icon" href="./icon-192.png">
 <meta name="theme-color" content="#6b4226">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/html5-qrcode"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
   :root {
-    --bg: #f5f1e8;
+    --bg: #f4efe4;
+    --bg-gradient: radial-gradient(circle at 20% 0%, #fbf7ec 0%, #efe7d3 60%, #e5dbc2 100%);
     --card: #ffffff;
     --primary: #6b4226;
+    --primary-dark: #4d2e19;
     --accent: #b07d4b;
-    --text: #2b2b2b;
-    --muted: #7a7a7a;
-    --border: #e0d8c8;
+    --accent-light: #d4a574;
+    --gold: #c9a227;
+    --text: #2b2118;
+    --muted: #8a7a68;
+    --border: #e4d9c3;
+    --border-strong: #d4c4a8;
+    --shadow-sm: 0 1px 2px rgba(107, 66, 38, 0.06);
+    --shadow-md: 0 4px 16px rgba(107, 66, 38, 0.10);
+    --shadow-lg: 0 12px 40px rgba(107, 66, 38, 0.18);
+    --radius: 14px;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
   body {
-    margin: 0; font-family: -apple-system, system-ui, sans-serif;
-    background: var(--bg); color: var(--text); padding: 12px;
+    font-family: 'Inter', -apple-system, system-ui, sans-serif;
+    background: var(--bg-gradient);
+    background-attachment: fixed;
+    color: var(--text);
+    padding: 16px 14px 40px;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
   }
-  header {
-    display: flex; justify-content: space-between; align-items: center;
-    margin-bottom: 12px;
+
+  /* Header */
+  .app-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+    gap: 10px;
   }
-  h1 { font-size: 1.2rem; margin: 0; color: var(--primary); }
+  .brand { display: flex; flex-direction: column; }
+  .brand h1 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.7rem;
+    font-weight: 700;
+    margin: 0;
+    color: var(--primary-dark);
+    letter-spacing: 0.3px;
+    line-height: 1;
+  }
+  .brand .subtitle {
+    font-size: 0.72rem;
+    color: var(--muted);
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+  .toolbar { display: flex; gap: 6px; }
   .toolbar button {
-    background: var(--primary); color: #fff; border: none;
-    padding: 8px 10px; border-radius: 8px; font-size: 0.85rem;
-    cursor: pointer; margin-left: 4px;
+    width: 38px; height: 38px;
+    background: var(--card);
+    color: var(--primary);
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    font-size: 1rem;
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: all 0.2s ease;
+    display: flex; align-items: center; justify-content: center;
   }
-  .search-bar { margin-bottom: 12px; }
+  .toolbar button:hover {
+    background: var(--primary);
+    color: #fff;
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+  }
+  .toolbar button:active { transform: translateY(0); }
+
+  /* Search bar */
+  .search-bar {
+    position: relative;
+    margin-bottom: 16px;
+  }
   .search-bar input {
-    width: 100%; padding: 12px 14px; border: 1px solid var(--border);
-    border-radius: 10px; font-size: 1rem; background: var(--card);
-    margin-bottom: 0;
+    width: 100%;
+    padding: 14px 18px 14px 44px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 1rem;
+    background: var(--card);
+    font-family: inherit;
+    color: var(--text);
+    box-shadow: var(--shadow-sm);
+    transition: all 0.2s ease;
   }
-  #searchResults { margin-top: 8px; }
+  .search-bar input::placeholder { color: var(--muted); }
+  .search-bar input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(176, 125, 75, 0.15), var(--shadow-sm);
+  }
+  .search-bar::before {
+    content: '🔍';
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 1rem;
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  #searchResults { margin-top: 10px; }
   .search-result {
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: 8px; padding: 10px 12px; margin-bottom: 6px;
-    cursor: pointer; display: flex; justify-content: space-between;
-    align-items: center; gap: 10px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    box-shadow: var(--shadow-sm);
+    transition: all 0.2s ease;
   }
-  .search-result:active { transform: scale(0.98); }
+  .search-result:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+    border-left-color: var(--primary);
+  }
+  .search-result:active { transform: scale(0.99); }
   .search-result .info { flex: 1; min-width: 0; }
   .search-result .title {
-    font-weight: 600; font-size: 0.95rem;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .search-result .meta { font-size: 0.75rem; color: var(--muted); }
-  .search-result .pos-badge {
-    background: var(--primary); color: #fff; padding: 4px 8px;
-    border-radius: 6px; font-size: 0.8rem; font-weight: 700;
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 600;
+    font-size: 1.05rem;
+    color: var(--primary-dark);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .no-results { text-align: center; color: var(--muted); padding: 12px; font-size: 0.85rem; }
+  .search-result .meta {
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .search-result .pos-badge {
+    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+    color: #fff;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+    box-shadow: var(--shadow-sm);
+  }
+  .no-results {
+    text-align: center;
+    color: var(--muted);
+    padding: 20px;
+    font-size: 0.9rem;
+    font-style: italic;
+  }
 
+  /* Grid */
   .grid {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
-    gap: 6px;
+    gap: 8px;
   }
   .shelf {
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: 8px; padding: 8px 4px; text-align: center;
-    cursor: pointer; min-height: 72px;
-    display: flex; flex-direction: column; justify-content: space-between;
-    transition: transform .1s;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-bottom: 4px solid var(--accent);
+    border-radius: 10px;
+    padding: 10px 4px 8px;
+    text-align: center;
+    cursor: pointer;
+    min-height: 82px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: all 0.15s ease;
+    box-shadow: var(--shadow-sm);
+    position: relative;
+    overflow: hidden;
   }
-  .shelf:active { transform: scale(0.96); }
-  .shelf .pos { font-size: 0.7rem; color: var(--muted); }
+  .shelf::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,0) 60%, rgba(176,125,75,0.06) 100%);
+    pointer-events: none;
+  }
+  .shelf:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+    border-bottom-color: var(--primary);
+  }
+  .shelf:active { transform: scale(0.97); }
+  .shelf .pos {
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+    font-weight: 600;
+  }
   .shelf .count {
-    font-size: 1.1rem; font-weight: 700; color: var(--primary);
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--primary);
+    line-height: 1;
   }
-  .shelf .label { font-size: 0.65rem; color: var(--muted); }
-  .shelf.empty .count { color: #ccc; }
+  .shelf .label {
+    font-size: 0.62rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .shelf.empty {
+    background: #faf5ea;
+    border-bottom-color: var(--border-strong);
+    opacity: 0.85;
+  }
+  .shelf.empty .count { color: #cbbba0; font-weight: 500; }
 
+  /* Modal */
   .modal-bg {
-    position: fixed; inset: 0; background: rgba(0,0,0,0.5);
-    display: none; align-items: center; justify-content: center;
-    padding: 12px; z-index: 100;
+    position: fixed;
+    inset: 0;
+    background: rgba(43, 33, 24, 0.55);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    z-index: 100;
+    animation: fadeIn 0.2s ease;
   }
   .modal-bg.open { display: flex; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
   .modal {
-    background: var(--card); border-radius: 12px; width: 100%;
-    max-width: 500px; max-height: 90vh; overflow-y: auto;
-    padding: 16px;
+    background: var(--card);
+    border-radius: 18px;
+    width: 100%;
+    max-width: 520px;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 22px 20px 20px;
+    box-shadow: var(--shadow-lg);
+    animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    position: relative;
   }
-  .modal h2 { margin: 0 0 12px; font-size: 1.1rem; color: var(--primary); }
-  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .modal h2 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--primary-dark);
+    margin: 0 0 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+    letter-spacing: 0.3px;
+  }
+  .close-x {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: var(--muted);
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 50%;
+    transition: all 0.15s ease;
+  }
+  .close-x:hover {
+    background: var(--border);
+    color: var(--primary-dark);
+  }
+
+  .btn-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
   .btn-row button {
-    flex: 1; min-width: 120px; padding: 10px; border: none;
-    border-radius: 8px; font-size: 0.85rem; cursor: pointer;
+    flex: 1;
+    min-width: 130px;
+    padding: 12px 14px;
+    border: none;
+    border-radius: 10px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-family: inherit;
   }
-  .btn-primary { background: var(--primary); color: #fff; }
-  .btn-accent { background: var(--accent); color: #fff; }
-  .btn-ghost { background: #eee; color: #333; }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+    color: #fff;
+    box-shadow: var(--shadow-sm);
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
+  .btn-accent {
+    background: linear-gradient(135deg, var(--accent) 0%, #96633a 100%);
+    color: #fff;
+    box-shadow: var(--shadow-sm);
+  }
+  .btn-accent:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
+  .btn-ghost {
+    background: #f4efe4;
+    color: var(--primary-dark);
+    border: 1px solid var(--border);
+  }
+  .btn-ghost:hover { background: var(--border); }
   .btn-danger { background: #c0392b; color: #fff; }
 
   input, textarea {
-    width: 100%; padding: 10px; border: 1px solid var(--border);
-    border-radius: 8px; font-size: 0.9rem; margin-bottom: 8px;
+    width: 100%;
+    padding: 11px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: 0.92rem;
+    margin-bottom: 10px;
     font-family: inherit;
+    background: #fdfbf7;
+    color: var(--text);
+    transition: all 0.2s ease;
   }
-  label { font-size: 0.8rem; color: var(--muted); display: block; margin-bottom: 2px; }
+  input:focus, textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(176, 125, 75, 0.12);
+  }
+  label {
+    font-size: 0.75rem;
+    color: var(--muted);
+    display: block;
+    margin-bottom: 3px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-weight: 600;
+  }
 
+  /* Book items */
   .book-item {
-    border: 1px solid var(--border); border-radius: 8px;
-    padding: 10px; margin-bottom: 8px; background: #faf6ee;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    background: #fdfbf7;
+    transition: all 0.15s ease;
+    overflow: hidden;
   }
-  .book-item .title { font-weight: 600; font-size: 0.95rem; }
-  .book-item .meta { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
-  .book-item .actions { margin-top: 6px; display: flex; gap: 6px; }
+  .book-item:hover {
+    background: #fff;
+    box-shadow: var(--shadow-sm);
+    border-color: var(--border-strong);
+  }
+  .book-item .title {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 600;
+    font-size: 1.08rem;
+    color: var(--primary-dark);
+    line-height: 1.25;
+  }
+  .book-item .meta {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+  .book-item .actions {
+    margin-top: 10px;
+    display: flex;
+    gap: 6px;
+  }
   .book-item .actions button {
-    font-size: 0.7rem; padding: 4px 8px; border: none;
-    border-radius: 6px; cursor: pointer; background: #e8e0d0;
+    font-size: 0.72rem;
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: pointer;
+    background: var(--card);
+    color: var(--primary-dark);
+    font-family: inherit;
+    font-weight: 600;
+    transition: all 0.15s ease;
   }
-  .close-x {
-    float: right; font-size: 1.4rem; cursor: pointer;
-    color: var(--muted); line-height: 1;
+  .book-item .actions button:hover {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
   }
-  #reader { width: 100%; border-radius: 8px; overflow: hidden; margin-bottom: 8px; }
+  .cover {
+    width: 44px;
+    height: 62px;
+    object-fit: cover;
+    border-radius: 4px;
+    float: right;
+    margin-left: 10px;
+    box-shadow: 0 2px 6px rgba(107, 66, 38, 0.2);
+  }
+
+  #reader {
+    width: 100%;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+    background: #000;
+  }
   .hidden { display: none !important; }
-  .hint { font-size: 0.75rem; color: var(--muted); margin-bottom: 10px; }
-  .cover { width: 40px; height: 56px; object-fit: cover; border-radius: 4px; float: right; margin-left: 8px; }
+  .hint {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-bottom: 10px;
+    font-style: italic;
+  }
+
+  /* Scrollbar (desktop) */
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+  /* Responsive tweaks */
+  @media (max-width: 380px) {
+    .grid { grid-template-columns: repeat(4, 1fr); }
+    .brand h1 { font-size: 1.4rem; }
+  }
 </style>
 </head>
 <body>
 
-<header>
-  <h1>📚 La Mia Libreria</h1>
+<div class="app-header">
+  <div class="brand">
+    <h1>La Mia Libreria</h1>
+    <div class="subtitle">Archivio personale</div>
+  </div>
   <div class="toolbar">
     <button onclick="exportData()" title="Backup JSON">💾</button>
     <button onclick="exportExcel()" title="Backup Excel">📊</button>
@@ -143,10 +470,10 @@
     <input id="importFile" type="file" accept=".json" class="hidden" onchange="importData(event)">
     <input id="importExcelFile" type="file" accept=".xlsx,.xls" class="hidden" onchange="importExcel(event)">
   </div>
-</header>
+</div>
 
 <div class="search-bar">
-  <input id="searchInput" type="search" placeholder="🔍 Cerca titolo, autore, ISBN..." oninput="doSearch()">
+  <input id="searchInput" type="search" placeholder="Cerca titolo, autore, ISBN..." oninput="doSearch()">
   <div id="searchResults"></div>
 </div>
 
@@ -238,7 +565,7 @@ function renderGrid() {
 
 function openShelf(r, c) {
   currentShelf = { r, c };
-  document.getElementById('shelfTitle').textContent = `Ripiano R${r} - Colonna C${c}`;
+  document.getElementById('shelfTitle').textContent = `Ripiano R${r} · Colonna C${c}`;
   renderBooks();
   document.getElementById('shelfModal').classList.add('open');
 }
@@ -278,7 +605,6 @@ function deleteBook(idx) {
   saveLibrary(); renderBooks(); renderGrid();
 }
 
-// --- Ricerca duplicati ---
 function findBookByISBN(isbn) {
   const clean = String(isbn || '').replace(/[^0-9Xx]/g, '').toLowerCase();
   if (!clean) return null;
@@ -314,7 +640,6 @@ function findBookByTitle(title) {
   return null;
 }
 
-// --- Scanner ---
 function openScanner() {
   document.getElementById('scannerModal').classList.add('open');
   scanner = new Html5Qrcode("reader");
@@ -339,7 +664,6 @@ function onScanSuccess(isbn) {
 async function fetchBookByISBN(isbn) {
   const clean = isbn.replace(/[^0-9Xx]/g, '');
 
-  // Controllo immediato duplicato ISBN
   const existing = findBookByISBN(clean);
   if (existing) {
     const goTo = confirm(
@@ -352,7 +676,6 @@ async function fetchBookByISBN(isbn) {
     }
   }
 
-  // 1. Google Books (con chiave API)
   try {
     const res = await fetch(
       `https://www.googleapis.com/books/v1/volumes?q=isbn:${clean}&key=${GOOGLE_API_KEY}`
@@ -376,7 +699,6 @@ async function fetchBookByISBN(isbn) {
     console.warn('Google Books fallito, provo Open Library...');
   }
 
-  // 2. Fallback Open Library
   try {
     const res = await fetch(
       `https://openlibrary.org/api/books?bibkeys=ISBN:${clean}&format=json&jscmd=data`
@@ -438,7 +760,6 @@ function saveBook() {
   const isbnRaw = document.getElementById('b_isbn').value.trim();
   if (!title) { alert('Il titolo è obbligatorio'); return; }
 
-  // Controllo duplicati solo in inserimento nuovo (non in modifica)
   if (editingBookId === null) {
     if (isbnRaw) {
       const dupIsbn = findBookByISBN(isbnRaw);
