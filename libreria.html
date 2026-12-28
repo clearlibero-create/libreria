@@ -43,7 +43,6 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* Header */
   .app-header {
     display: flex;
     justify-content: space-between;
@@ -89,7 +88,6 @@
   }
   .toolbar button:active { transform: translateY(0); }
 
-  /* Search bar */
   .search-bar {
     position: relative;
     margin-bottom: 16px;
@@ -179,7 +177,6 @@
     font-style: italic;
   }
 
-  /* Grid */
   .grid {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
@@ -241,7 +238,6 @@
   }
   .shelf.empty .count { color: #cbbba0; font-weight: 500; }
 
-  /* Modal */
   .modal-bg {
     position: fixed;
     inset: 0;
@@ -365,7 +361,6 @@
     font-weight: 600;
   }
 
-  /* Book items */
   .book-item {
     border: 1px solid var(--border);
     border-radius: 10px;
@@ -396,6 +391,7 @@
     margin-top: 10px;
     display: flex;
     gap: 6px;
+    flex-wrap: wrap;
   }
   .book-item .actions button {
     font-size: 0.72rem;
@@ -423,6 +419,13 @@
     margin-left: 10px;
     box-shadow: 0 2px 6px rgba(107, 66, 38, 0.2);
   }
+  .cover-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.6rem;
+    background: linear-gradient(135deg, #f4efe4 0%, #e4d9c3 100%);
+  }
 
   #reader {
     width: 100%;
@@ -439,7 +442,6 @@
     font-style: italic;
   }
 
-  /* Scrollbar (desktop) */
   ::-webkit-scrollbar { width: 8px; }
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb {
@@ -448,7 +450,6 @@
   }
   ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
 
-  /* Responsive tweaks */
   @media (max-width: 380px) {
     .grid { grid-template-columns: repeat(4, 1fr); }
     .brand h1 { font-size: 1.4rem; }
@@ -463,6 +464,7 @@
     <div class="subtitle">Archivio personale</div>
   </div>
   <div class="toolbar">
+    <button onclick="refreshCovers()" title="Aggiorna copertine">🖼️</button>
     <button onclick="exportData()" title="Backup JSON">💾</button>
     <button onclick="exportExcel()" title="Backup Excel">📊</button>
     <button onclick="document.getElementById('importFile').click()" title="Importa JSON">📥</button>
@@ -583,7 +585,9 @@ function renderBooks() {
   books.forEach((b, idx) => {
     const div = document.createElement('div');
     div.className = 'book-item';
-    const coverHtml = b.cover ? `<img class="cover" src="${escapeHtml(b.cover)}" alt="">` : '';
+    const coverHtml = b.cover
+      ? `<img class="cover" src="${escapeHtml(b.cover)}" alt="" onerror="this.outerHTML='<div class=&quot;cover cover-placeholder&quot;>📕</div>'">`
+      : `<div class="cover cover-placeholder">📕</div>`;
     div.innerHTML = `
       ${coverHtml}
       <div class="title">${escapeHtml(b.title || '(senza titolo)')}</div>
@@ -591,6 +595,7 @@ function renderBooks() {
       <div class="meta">ISBN: ${escapeHtml(b.isbn || '—')}</div>
       <div class="actions">
         <button onclick="openEditBook(${idx})">✏️ Modifica</button>
+        <button onclick="moveBook(${idx})">📦 Sposta</button>
         <button onclick="deleteBook(${idx})">🗑️ Elimina</button>
       </div>
     `;
@@ -603,6 +608,51 @@ function deleteBook(idx) {
   library[key].splice(idx, 1);
   if (library[key].length === 0) delete library[key];
   saveLibrary(); renderBooks(); renderGrid();
+}
+
+function moveBook(idx) {
+  const book = getShelf(currentShelf.r, currentShelf.c)[idx];
+  const target = prompt(
+    `📦 Sposta "${book.title}"\n\nInserisci la nuova posizione (es. R3-C2 oppure R3 C2):`,
+    `R${currentShelf.r}-C${currentShelf.c}`
+  );
+  if (!target) return;
+  const m = target.match(/R?\s*(\d+)\s*[-·\s]?\s*C?\s*(\d+)/i);
+  if (!m) {
+    alert('Formato non valido. Usa ad esempio: R3-C2');
+    return;
+  }
+  const newR = parseInt(m[1]);
+  const newC = parseInt(m[2]);
+  if (newR < 1 || newR > ROWS || newC < 1 || newC > COLS) {
+    alert(`Posizione fuori dalla libreria (R1-${ROWS} · C1-${COLS})`);
+    return;
+  }
+  if (newR === currentShelf.r && newC === currentShelf.c) {
+    alert('Il libro è già in questa posizione.');
+    return;
+  }
+  const destKey = shelfKey(newR, newC);
+  if (book.isbn && library[destKey]) {
+    const dup = library[destKey].find(b =>
+      String(b.isbn).replace(/[^0-9Xx]/g, '') === String(book.isbn).replace(/[^0-9Xx]/g, '')
+    );
+    if (dup) {
+      const go = confirm(`⚠️ Lo stesso ISBN è già presente in R${newR}·C${newC}.\n\nVuoi spostarlo comunque?`);
+      if (!go) return;
+    }
+  }
+  const oldKey = shelfKey(currentShelf.r, currentShelf.c);
+  library[oldKey].splice(idx, 1);
+  if (library[oldKey].length === 0) delete library[oldKey];
+  if (!library[destKey]) library[destKey] = [];
+  library[destKey].push(book);
+  saveLibrary();
+  renderBooks();
+  renderGrid();
+  if (!library[oldKey]) {
+    closeShelf();
+  }
 }
 
 function findBookByISBN(isbn) {
@@ -676,15 +726,16 @@ async function fetchBookByISBN(isbn) {
     }
   }
 
+  let bookData = null;
+
   try {
     const res = await fetch(
       `https://www.googleapis.com/books/v1/volumes?q=isbn:${clean}&key=${GOOGLE_API_KEY}`
     );
     const json = await res.json();
-
-    if (json.totalItems > 0 && json.items && json.items[0]) {
+    if (json.totalItems > 0 && json.items?.[0]) {
       const info = json.items[0].volumeInfo;
-      openBookModal({
+      bookData = {
         isbn: clean,
         title: info.title || '',
         author: (info.authors || []).join(', '),
@@ -692,36 +743,124 @@ async function fetchBookByISBN(isbn) {
         year: info.publishedDate || '',
         notes: info.pageCount ? `${info.pageCount} pagine` : '',
         cover: info.imageLinks?.thumbnail || ''
-      });
-      return;
+      };
     }
   } catch (e) {
-    console.warn('Google Books fallito, provo Open Library...');
+    console.warn('Google Books ISBN fallito');
   }
 
-  try {
-    const res = await fetch(
-      `https://openlibrary.org/api/books?bibkeys=ISBN:${clean}&format=json&jscmd=data`
-    );
-    const json = await res.json();
-    const data = json[`ISBN:${clean}`];
-    if (data) {
-      openBookModal({
-        isbn: clean,
-        title: data.title || '',
-        author: (data.authors || []).map(a => a.name).join(', '),
-        publisher: (data.publishers || []).map(p => p.name).join(', '),
-        year: data.publish_date || '',
-        cover: data.cover?.medium || data.cover?.small || ''
-      });
-      return;
+  if (!bookData || !bookData.cover) {
+    try {
+      const res = await fetch(
+        `https://openlibrary.org/api/books?bibkeys=ISBN:${clean}&format=json&jscmd=data`
+      );
+      const json = await res.json();
+      const data = json[`ISBN:${clean}`];
+      if (data) {
+        const olCover = data.cover?.large || data.cover?.medium || data.cover?.small || '';
+        if (!bookData) {
+          bookData = {
+            isbn: clean,
+            title: data.title || '',
+            author: (data.authors || []).map(a => a.name).join(', '),
+            publisher: (data.publishers || []).map(p => p.name).join(', '),
+            year: data.publish_date || '',
+            cover: olCover
+          };
+        } else if (!bookData.cover && olCover) {
+          bookData.cover = olCover;
+        }
+      }
+    } catch (e) {
+      console.warn('Open Library fallito');
     }
-  } catch (e) {
-    console.warn('Anche Open Library fallito');
   }
 
-  alert(`ISBN ${clean} non trovato. Inserisci i dati manualmente.`);
-  openBookModal({ isbn: clean });
+  if (bookData && !bookData.cover && (bookData.title || bookData.author)) {
+    try {
+      const q = [bookData.title, bookData.author].filter(Boolean).join(' ');
+      const res = await fetch(
+        `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&key=${GOOGLE_API_KEY}`
+      );
+      const json = await res.json();
+      const withCover = (json.items || []).find(i => i.volumeInfo?.imageLinks?.thumbnail);
+      if (withCover) {
+        bookData.cover = withCover.volumeInfo.imageLinks.thumbnail;
+      }
+    } catch (e) {
+      console.warn('Ricerca cover per titolo fallita');
+    }
+  }
+
+  if (bookData) {
+    openBookModal(bookData);
+  } else {
+    alert(`ISBN ${clean} non trovato. Inserisci i dati manualmente.`);
+    openBookModal({ isbn: clean });
+  }
+}
+
+async function refreshCovers() {
+  const missing = [];
+  Object.keys(library).forEach(key => {
+    library[key].forEach((b, idx) => {
+      if (b.isbn && !b.cover) missing.push({ key, idx, isbn: b.isbn });
+    });
+  });
+  if (missing.length === 0) {
+    alert('Tutti i libri con ISBN hanno già una copertina.');
+    return;
+  }
+  if (!confirm(`Trovati ${missing.length} libri senza copertina.\nVuoi cercarle online?`)) return;
+
+  let updated = 0;
+  for (let i = 0; i < missing.length; i++) {
+    const item = missing[i];
+    try {
+      const clean = item.isbn.replace(/[^0-9Xx]/g, '');
+      let cover = '';
+
+      const gRes = await fetch(
+        `https://www.googleapis.com/books/v1/volumes?q=isbn:${clean}&key=${GOOGLE_API_KEY}`
+      );
+      const gJson = await gRes.json();
+      if (gJson.totalItems > 0 && gJson.items?.[0]?.volumeInfo?.imageLinks?.thumbnail) {
+        cover = gJson.items[0].volumeInfo.imageLinks.thumbnail;
+      }
+
+      if (!cover) {
+        const oRes = await fetch(
+          `https://openlibrary.org/api/books?bibkeys=ISBN:${clean}&format=json&jscmd=data`
+        );
+        const oJson = await oRes.json();
+        const oData = oJson[`ISBN:${clean}`];
+        cover = oData?.cover?.medium || oData?.cover?.small || '';
+      }
+
+      if (!cover && library[item.key][item.idx].title) {
+        const b = library[item.key][item.idx];
+        const q = [b.title, b.author].filter(Boolean).join(' ');
+        const tRes = await fetch(
+          `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&key=${GOOGLE_API_KEY}`
+        );
+        const tJson = await tRes.json();
+        const withCover = (tJson.items || []).find(i => i.volumeInfo?.imageLinks?.thumbnail);
+        if (withCover) cover = withCover.volumeInfo.imageLinks.thumbnail;
+      }
+
+      if (cover) {
+        library[item.key][item.idx].cover = cover;
+        updated++;
+      }
+
+      await new Promise(r => setTimeout(r, 200));
+    } catch (e) {
+      console.warn('Errore cover', item.isbn, e);
+    }
+  }
+  saveLibrary();
+  renderBooks();
+  alert(`Aggiornate ${updated} copertine su ${missing.length} tentativi.`);
 }
 
 function openManual() {
