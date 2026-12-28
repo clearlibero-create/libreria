@@ -1,4 +1,4 @@
-const CACHE_NAME = 'libreria-v2';
+const CACHE_NAME = 'libreria-v10';
 const PRECACHE = [
   './libreria.html',
   './manifest.json',
