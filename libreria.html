@@ -67,7 +67,7 @@
     text-transform: uppercase;
     margin-top: 4px;
   }
-  .toolbar { display: flex; gap: 6px; }
+  .toolbar { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
   .toolbar button {
     width: 38px; height: 38px;
     background: var(--card);
@@ -214,6 +214,92 @@
     color: var(--muted);
     padding: 0 4px 8px;
     letter-spacing: 0.3px;
+  }
+
+  /* Elenco note */
+  .notes-summary {
+    font-size: 0.82rem;
+    color: var(--muted);
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px dashed var(--border);
+  }
+  .note-group {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 8px;
+    background: #fdfbf7;
+    overflow: hidden;
+  }
+  .note-group-header {
+    padding: 10px 12px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    transition: background 0.15s ease;
+  }
+  .note-group-header:hover { background: #f4efe4; }
+  .note-group-header .note-text {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 600;
+    font-size: 1.08rem;
+    color: var(--primary-dark);
+    flex: 1;
+    word-break: break-word;
+  }
+  .note-group-header .count-pill {
+    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+    color: #fff;
+    padding: 3px 9px;
+    border-radius: 12px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: var(--shadow-sm);
+  }
+  .note-group-items {
+    padding: 0 12px 10px;
+    border-top: 1px solid var(--border);
+    background: #fff;
+  }
+  .note-book-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  .note-book-row:last-child { border-bottom: none; }
+  .note-book-row:hover { background: #fdfbf7; }
+  .note-book-row .book-info { flex: 1; min-width: 0; }
+  .note-book-row .book-title {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 600;
+    font-size: 0.98rem;
+    color: var(--primary-dark);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .note-book-row .book-meta {
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .note-book-row .pos-badge {
+    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+    color: #fff;
+    padding: 4px 8px;
+    border-radius: 7px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
   }
 
   .grid {
@@ -518,6 +604,7 @@
     <div class="subtitle">Archivio personale</div>
   </div>
   <div class="toolbar">
+    <button onclick="openNotesList()" title="Elenco note">📝</button>
     <button onclick="refreshCovers()" title="Aggiorna copertine">🖼️</button>
     <button onclick="exportData()" title="Backup JSON">💾</button>
     <button onclick="exportExcel()" title="Backup Excel">📊</button>
@@ -579,6 +666,14 @@
   </div>
 </div>
 
+<div class="modal-bg" id="notesModal">
+  <div class="modal">
+    <span class="close-x" onclick="closeNotesList()">×</span>
+    <h2>Elenco note</h2>
+    <div id="notesList"></div>
+  </div>
+</div>
+
 <script>
 const ROWS = 8, COLS = 5;
 const STORAGE_KEY = 'myLibrary_v1';
@@ -588,7 +683,6 @@ let library = loadLibrary();
 let currentShelf = null;
 let scanner = null;
 let editingBookId = null;
-
 let searchEditContext = null;
 
 function loadLibrary() {
@@ -748,6 +842,76 @@ function findBookByTitle(title) {
     }
   }
   return null;
+}
+
+// --- Elenco note ---
+function openNotesList() {
+  renderNotesList();
+  document.getElementById('notesModal').classList.add('open');
+}
+function closeNotesList() {
+  document.getElementById('notesModal').classList.remove('open');
+}
+function renderNotesList() {
+  const container = document.getElementById('notesList');
+  const groups = {};
+  let totalWithNotes = 0;
+
+  Object.keys(library).forEach(key => {
+    const m = key.match(/^R(\d+)C(\d+)$/);
+    const r = m ? m[1] : '';
+    const c = m ? m[2] : '';
+    library[key].forEach((book, idx) => {
+      const note = String(book.notes || '').trim();
+      if (!note) return;
+      totalWithNotes++;
+      const norm = note.toLowerCase();
+      if (!groups[norm]) groups[norm] = { display: note, books: [] };
+      groups[norm].books.push({ r, c, idx, key, book });
+    });
+  });
+
+  const sortedKeys = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'it'));
+
+  if (sortedKeys.length === 0) {
+    container.innerHTML = '<p class="hint">Nessuna nota presente. Aggiungi note ai libri per vederle qui.</p>';
+    return;
+  }
+
+  let html = `<div class="notes-summary">📌 ${sortedKeys.length} note distinte · ${totalWithNotes} libri con nota</div>`;
+
+  sortedKeys.forEach(norm => {
+    const g = groups[norm];
+    html += `
+      <div class="note-group">
+        <div class="note-group-header" onclick="toggleNoteGroup(this)">
+          <div class="note-text">${escapeHtml(g.display)}</div>
+          <div class="count-pill">${g.books.length}</div>
+        </div>
+        <div class="note-group-items hidden">
+          ${g.books.map(x => `
+            <div class="note-book-row" onclick="openShelfFromNote(${x.r}, ${x.c})">
+              <div class="book-info">
+                <div class="book-title">${escapeHtml(x.book.title || '(senza titolo)')}</div>
+                <div class="book-meta">${escapeHtml(x.book.author || '')}</div>
+              </div>
+              <div class="pos-badge">R${x.r}·C${x.c}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  });
+
+  container.innerHTML = html;
+}
+function toggleNoteGroup(el) {
+  const items = el.nextElementSibling;
+  if (items) items.classList.toggle('hidden');
+}
+function openShelfFromNote(r, c) {
+  closeNotesList();
+  openShelf(parseInt(r), parseInt(c));
 }
 
 function openScanner() {
