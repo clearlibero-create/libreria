@@ -721,7 +721,6 @@ let scanner = null;
 let editingBookId = null;
 let searchEditContext = null;
 let notesEditContext = null;
-// Se valorizzato, dopo l'apertura di un ripiano evidenzia il libro con questo indice
 let highlightBookIndex = null;
 
 function loadLibrary() {
@@ -764,6 +763,7 @@ function openShelf(r, c, highlightIdx) {
     requestAnimationFrame(() => {
       const el = document.querySelector(`.book-item[data-idx="${highlightBookIndex}"]`);
       if (el) {
+        el.classList.add('highlight');
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
       highlightBookIndex = null;
