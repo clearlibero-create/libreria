@@ -216,7 +216,6 @@
     letter-spacing: 0.3px;
   }
 
-  /* Elenco note */
   .notes-summary {
     font-size: 0.82rem;
     color: var(--muted);
@@ -269,14 +268,15 @@
     justify-content: space-between;
     align-items: center;
     gap: 10px;
-    padding: 8px 0;
+    padding: 10px 0;
     border-bottom: 1px solid var(--border);
-    cursor: pointer;
-    transition: background 0.15s ease;
   }
   .note-book-row:last-child { border-bottom: none; }
-  .note-book-row:hover { background: #fdfbf7; }
-  .note-book-row .book-info { flex: 1; min-width: 0; }
+  .note-book-row .book-info {
+    flex: 1;
+    min-width: 0;
+    cursor: pointer;
+  }
   .note-book-row .book-title {
     font-family: 'Cormorant Garamond', serif;
     font-weight: 600;
@@ -291,6 +291,12 @@
     color: var(--muted);
     margin-top: 2px;
   }
+  .note-book-row .actions-col {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+  }
   .note-book-row .pos-badge {
     background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
     color: #fff;
@@ -300,6 +306,24 @@
     font-weight: 700;
     letter-spacing: 0.4px;
     white-space: nowrap;
+  }
+  .note-book-row .mini-btn {
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--primary-dark);
+    padding: 4px 8px;
+    border-radius: 7px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .note-book-row .mini-btn:hover {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
   }
 
   .grid {
@@ -684,6 +708,9 @@ let currentShelf = null;
 let scanner = null;
 let editingBookId = null;
 let searchEditContext = null;
+// Contesto di modifica aperta da elenco note:
+// { noteNorm, scrollY } se non null
+let notesEditContext = null;
 
 function loadLibrary() {
   try {
@@ -882,20 +909,25 @@ function renderNotesList() {
 
   sortedKeys.forEach(norm => {
     const g = groups[norm];
+    // Se stiamo tornando da una modifica aperta da questo gruppo, lo lasciamo espanso
+    const expanded = notesEditContext && notesEditContext.noteNorm === norm;
     html += `
       <div class="note-group">
         <div class="note-group-header" onclick="toggleNoteGroup(this)">
           <div class="note-text">${escapeHtml(g.display)}</div>
           <div class="count-pill">${g.books.length}</div>
         </div>
-        <div class="note-group-items hidden">
+        <div class="note-group-items ${expanded ? '' : 'hidden'}">
           ${g.books.map(x => `
-            <div class="note-book-row" onclick="openShelfFromNote(${x.r}, ${x.c})">
-              <div class="book-info">
+            <div class="note-book-row">
+              <div class="book-info" onclick="openShelfFromNote(${x.r}, ${x.c})">
                 <div class="book-title">${escapeHtml(x.book.title || '(senza titolo)')}</div>
                 <div class="book-meta">${escapeHtml(x.book.author || '')}</div>
               </div>
-              <div class="pos-badge">R${x.r}·C${x.c}</div>
+              <div class="actions-col">
+                <div class="pos-badge">R${x.r}·C${x.c}</div>
+                <button class="mini-btn" onclick="openEditFromNotes('${x.key}', ${x.idx}, ${x.r}, ${x.c}, '${escapeJs(norm)}')">✏️ Modifica</button>
+              </div>
             </div>
           `).join('')}
         </div>
@@ -912,6 +944,57 @@ function toggleNoteGroup(el) {
 function openShelfFromNote(r, c) {
   closeNotesList();
   openShelf(parseInt(r), parseInt(c));
+}
+function openEditFromNotes(key, idx, r, c, noteNorm) {
+  const scrollY = document.getElementById('notesModal').querySelector('.modal').scrollTop;
+  notesEditContext = { noteNorm, scrollY };
+  // Chiude l'elenco note ma NON azzera il contesto
+  document.getElementById('notesModal').classList.remove('open');
+  currentShelf = { r: parseInt(r), c: parseInt(c) };
+  editingBookId = parseInt(idx);
+  const book = library[key][parseInt(idx)];
+  if (!book) return;
+  document.getElementById('bookModalTitle').textContent = 'Modifica libro';
+  document.getElementById('b_isbn').value = book.isbn || '';
+  document.getElementById('b_title').value = book.title || '';
+  document.getElementById('b_author').value = book.author || '';
+  document.getElementById('b_publisher').value = book.publisher || '';
+  document.getElementById('b_year').value = book.year || '';
+  document.getElementById('b_notes').value = book.notes || '';
+  document.getElementById('bookModal').dataset.cover = book.cover || '';
+  document.getElementById('bookModal').classList.add('open');
+}
+function restoreNotesContext() {
+  if (!notesEditContext) return;
+  const { scrollY } = notesEditContext;
+  // NON azzeriamo notesEditContext qui: viene azzerato dopo il render
+  const ctx = notesEditContext;
+  notesEditContext = null;
+  // Riapriamo la modale delle note con i dati aggiornati
+  renderNotesList();
+  // Riapplichiamo lo stato di espansione del gruppo
+  if (ctx.noteNorm) {
+    // marchiamo temporaneamente per il render: già fatto sopra tramite notesEditContext,
+    // ma lo abbiamo azzerato: forziamo l'espansione manualmente
+    const headers = document.querySelectorAll('#notesList .note-group');
+    // troviamo il gruppo con il testo corrispondente
+    // approccio: cerchiamo per testo del pulsante
+    // (più semplice: rieseguiamo renderNotesList con il contesto ancora attivo)
+  }
+  // Riappliciamo il contesto e rifacciamo il render corretto
+  notesEditContext = ctx;
+  renderNotesList();
+  notesEditContext = null;
+  document.getElementById('notesModal').classList.add('open');
+  // Ripristino scroll del modal
+  requestAnimationFrame(() => {
+    const modal = document.getElementById('notesModal').querySelector('.modal');
+    if (modal) modal.scrollTop = ctx.scrollY;
+  });
+}
+
+function escapeJs(s) {
+  return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r');
 }
 
 function openScanner() {
@@ -1151,6 +1234,8 @@ function closeBookModal() {
   document.getElementById('bookModal').classList.remove('open');
   if (searchEditContext) {
     restoreSearchContext();
+  } else if (notesEditContext) {
+    restoreNotesContext();
   }
 }
 function saveBook() {
@@ -1192,13 +1277,17 @@ function saveBook() {
     library[key].push(book);
   }
   saveLibrary();
-  closeBookModal();
+  document.getElementById('bookModal').classList.remove('open');
   renderBooks();
   renderGrid();
 
   if (searchEditContext) {
     closeShelf();
     restoreSearchContext();
+  } else if (notesEditContext) {
+    // Chiude eventuale ripiano aperto e torna all'elenco note
+    closeShelf();
+    restoreNotesContext();
   }
 }
 
