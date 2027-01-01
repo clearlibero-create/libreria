@@ -26,6 +26,10 @@
     --muted: #8a7a68;
     --border: #e4d9c3;
     --border-strong: #d4c4a8;
+    --glass: #66bb6a;
+    --glass-dark: #2e7d32;
+    --wood: #a1887f;
+    --wood-dark: #8d6e63;
     --shadow-sm: 0 1px 2px rgba(107, 66, 38, 0.06);
     --shadow-md: 0 4px 16px rgba(107, 66, 38, 0.10);
     --shadow-lg: 0 12px 40px rgba(107, 66, 38, 0.18);
@@ -388,6 +392,60 @@
   }
   .shelf.empty .count { color: #cbbba0; font-weight: 500; }
 
+  /* Sportelli - marrone chiaro */
+  .shelf.wood {
+    border: 2px solid var(--wood);
+    border-bottom: 4px solid var(--wood-dark);
+    background: linear-gradient(180deg, #ffffff 0%, #faf6f0 100%);
+  }
+  .shelf.wood::before {
+    background: linear-gradient(180deg, rgba(255,255,255,0) 60%, rgba(161, 136, 127, 0.10) 100%);
+  }
+  .shelf.wood:hover {
+    border-color: var(--wood-dark);
+    border-bottom-color: var(--wood-dark);
+    box-shadow: 0 4px 16px rgba(161, 136, 127, 0.28);
+  }
+  .shelf.wood .count {
+    color: var(--wood-dark);
+  }
+  .shelf.wood.empty {
+    background: #faf6f0;
+    border-color: var(--wood);
+    border-bottom-color: var(--wood-dark);
+    opacity: 0.8;
+  }
+  .shelf.wood.empty .count {
+    color: #cdb8b0;
+  }
+
+  /* Ripiani con vetro - verde tenue */
+  .shelf.glass {
+    border: 2px solid var(--glass);
+    border-bottom: 4px solid var(--glass);
+    background: linear-gradient(180deg, #ffffff 0%, #f4faf4 100%);
+  }
+  .shelf.glass::before {
+    background: linear-gradient(180deg, rgba(255,255,255,0) 60%, rgba(102, 187, 106, 0.08) 100%);
+  }
+  .shelf.glass:hover {
+    border-color: var(--glass-dark);
+    border-bottom-color: var(--glass-dark);
+    box-shadow: 0 4px 16px rgba(102, 187, 106, 0.25);
+  }
+  .shelf.glass .count {
+    color: var(--glass-dark);
+  }
+  .shelf.glass.empty {
+    background: #f4faf4;
+    border-color: var(--glass);
+    border-bottom-color: var(--glass);
+    opacity: 0.75;
+  }
+  .shelf.glass.empty .count {
+    color: #a5d6a7;
+  }
+
   .modal-bg {
     position: fixed;
     inset: 0;
@@ -715,6 +773,28 @@ const ROWS = 8, COLS = 5;
 const STORAGE_KEY = 'myLibrary_v1';
 const GOOGLE_API_KEY = 'AIzaSyBoWOlzLUmBNUkwhfEihsn6ZVOKLh8UvZw';
 
+// Caselle con vetro (bordo verde tenue): colonne C2 e C4, righe da R2 a R5
+const GLASS_SHELVES = [
+  'R2C2', 'R2C4',
+  'R3C2', 'R3C4',
+  'R4C2', 'R4C4',
+  'R5C2', 'R5C4'
+];
+
+// Caselle coperte da sportelli (bordo marrone chiaro):
+// righe 1, 7, 8 (tutte le colonne) + colonne C1, C3, C5 per righe 2-4
+const WOOD_SHELVES = [];
+for (let c = 1; c <= 5; c++) {
+  WOOD_SHELVES.push(`R1C${c}`);
+  WOOD_SHELVES.push(`R7C${c}`);
+  WOOD_SHELVES.push(`R8C${c}`);
+}
+for (let r = 2; r <= 4; r++) {
+  WOOD_SHELVES.push(`R${r}C1`);
+  WOOD_SHELVES.push(`R${r}C3`);
+  WOOD_SHELVES.push(`R${r}C5`);
+}
+
 let library = loadLibrary();
 let currentShelf = null;
 let scanner = null;
@@ -740,8 +820,14 @@ function renderGrid() {
   for (let r = 1; r <= ROWS; r++) {
     for (let c = 1; c <= COLS; c++) {
       const books = getShelf(r, c);
+      const key = `R${r}C${c}`;
+      const isGlass = GLASS_SHELVES.includes(key);
+      const isWood = WOOD_SHELVES.includes(key);
       const div = document.createElement('div');
-      div.className = 'shelf' + (books.length === 0 ? ' empty' : '');
+      div.className = 'shelf'
+        + (books.length === 0 ? ' empty' : '')
+        + (isGlass ? ' glass' : '')
+        + (isWood ? ' wood' : '');
       div.innerHTML = `
         <div class="pos">R${r} · C${c}</div>
         <div class="count">${books.length || '·'}</div>
